@@ -6,7 +6,9 @@ import type { PageAnalytics } from '@/types';
 export async function getPageAnalytics(page_id: string): Promise<PageAnalytics> {
   const projectId = process.env.POSTHOG_PROJECT_ID;
   const apiKey = process.env.POSTHOG_PERSONAL_API_KEY;
-  const host = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.posthog.com';
+  // HogQL queries hit the APP host, not the ingest host (us.i.posthog.com).
+  const ingest = process.env.NEXT_PUBLIC_POSTHOG_HOST || 'https://us.posthog.com';
+  const host = ingest.replace('.i.posthog.com', '.posthog.com');
 
   if (!projectId || !apiKey) {
     return { page_id, loads: 0, cta: 0, ctr: 0 };
