@@ -27,11 +27,12 @@ export async function deployToVercel(
     return { deploymentId: `stub_${name}`, url: `https://${name}.vercel.app`, readyState: 'READY' };
   }
 
+  const name = (meta.page_id || 'landing-page').slice(0, 52);
   const res = await fetch(`${API}/v13/deployments?skipAutoDetectionConfirmation=1${teamQuery()}`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({
-      name: (meta.page_id || 'landing-page').slice(0, 52),
+      name,
       files: files.map((f) => ({ file: f.file, data: f.data })),
       projectSettings: { framework: 'nextjs' },
       target: 'production',
@@ -40,7 +41,24 @@ export async function deployToVercel(
   });
   if (!res.ok) throw new Error(`Vercel deploy failed: ${res.status} ${await res.text()}`);
   const d = await res.json();
+
+  // New projects inherit Vercel Authentication (deployment protection) → 302 to SSO.
+  // Disable it so the generated page is publicly viewable and can emit analytics.
+  await disableProtection(d.projectId ?? name);
+
   return { deploymentId: d.id, url: `https://${d.url}`, readyState: d.readyState ?? 'QUEUED' };
+}
+
+async function disableProtection(projectIdOrName: string): Promise<void> {
+  try {
+    await fetch(`${API}/v9/projects/${projectIdOrName}?${teamQuery().slice(1)}`, {
+      method: 'PATCH',
+      headers: authHeaders(),
+      body: JSON.stringify({ ssoProtection: null }),
+    });
+  } catch {
+    // non-fatal — page still deploys; protection can be cleared manually if this fails
+  }
 }
 
 export async function getDeploymentStatus(deploymentId: string): Promise<DeployResult> {
